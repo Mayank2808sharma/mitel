@@ -6,8 +6,8 @@ const os = require("os");
 
 const CONFIG = {
   url: "https://ift-noidamas01.sveapps.com/ucs/micollab/",
-  email: "ankit.goud@hcltech.com",
-  password: "Pepo@12134",
+  email: process.env.BOT_EMAIL || "ankit.goud@hcltech.com",
+  password: process.env.BOT_PASSWORD || "Pepo@12134",
   headless: true,
   slowMo: 50,
 };
@@ -685,7 +685,7 @@ async function callAlokUCA(page) {
   const browser = await puppeteer.launch({
     headless: CONFIG.headless,
     slowMo: CONFIG.slowMo,
-    protocolTimeout: 60000,
+    protocolTimeout: 180000,
     args: ["--no-sandbox", "--disable-setuid-sandbox", "--ignore-certificate-errors", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${TTS_AUDIO_PATH}`],
   });
 
