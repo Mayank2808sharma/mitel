@@ -217,7 +217,6 @@ async function checkAlokOnlineStatus(page) {
     console.log("    ❌ Alok UCA not found in contacts!");
   }
 
-  await page.screenshot({ path: "step3-alok-status.png", fullPage: true });
   console.log("--- Step 3 DONE ---\n");
   return alokStatus.found && alokStatus.isOnline;
 }
@@ -279,8 +278,6 @@ async function messageAlokUCA(page) {
   });
   if (sendRect) await page.mouse.click(sendRect.x, sendRect.y);
   await new Promise((r) => setTimeout(r, 5000));
-  await page.screenshot({ path: "step4-message-sent.png", fullPage: true });
-
   const deliveryCheck = await page.evaluate(() => {
     return { messageAppears: document.body.innerText.includes("Test message from NovaMind AI Agent") };
   });
@@ -477,8 +474,6 @@ async function createStreamAndMessage(page) {
     }
   }
   await new Promise((r) => setTimeout(r, 5000));
-  await page.screenshot({ path: "step5-stream-created.png", fullPage: true });
-
   // Send message in the stream
   console.log("    Sending message in stream...");
   const streamInput = await page.evaluate(() => {
@@ -508,8 +503,6 @@ async function createStreamAndMessage(page) {
     await page.keyboard.press("Enter");
   }
   await new Promise((r) => setTimeout(r, 5000));
-  await page.screenshot({ path: "step5-stream-message-sent.png", fullPage: true });
-
   const deliveryCheck = await page.evaluate(() => {
     return { messageAppears: document.body.innerText.includes("Test stream message from NovaMind AI Agent") };
   });
@@ -584,7 +577,6 @@ async function callAlokUCA(page) {
     await page.mouse.click(callBtn.x, callBtn.y);
   } else {
     console.log("    ERROR: Call button not found!");
-    await page.screenshot({ path: "step6-no-call-btn.png", fullPage: true });
     return false;
   }
   await new Promise((r) => setTimeout(r, 2000));
@@ -616,7 +608,6 @@ async function callAlokUCA(page) {
 
   if (!pickedUp) {
     console.log("    ❌ Call was NOT picked up");
-    await page.screenshot({ path: "step6-call-not-picked.png", fullPage: true });
     // Try to end the call
     const endBtn = await page.evaluate(() => {
       const el = document.querySelector('.inbound-btn-decline') ||
@@ -666,7 +657,6 @@ async function callAlokUCA(page) {
   }
 
   if (callDropped) {
-    await page.screenshot({ path: "step6-call-dropped.png", fullPage: true });
     console.log("    ❌ Call dropped before 5s hold");
     console.log("--- Step 6 FAILED ---\n");
     return false;
@@ -681,8 +671,6 @@ async function callAlokUCA(page) {
   });
   if (endBtn) await page.mouse.click(endBtn.x, endBtn.y);
   await new Promise((r) => setTimeout(r, 3000));
-  await page.screenshot({ path: "step6-call-ended.png", fullPage: true });
-
   console.log("    ✅ Call picked up, held 5s, hung up");
   console.log("--- Step 6 PASSED ---\n");
   return true;
@@ -743,7 +731,6 @@ async function callAlokUCA(page) {
     process.exit(softphoneOk && msgOk && streamOk && callOk ? 0 : 1);
   } catch (err) {
     console.error("Error:", err.message);
-    await page.screenshot({ path: "error-screenshot.png" }).catch(() => {});
     await browser.close();
     process.exit(1);
   }
