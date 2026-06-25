@@ -6,8 +6,8 @@ const os = require("os");
 
 const CONFIG = {
   url: "https://ift-noidamas01.sveapps.com/ucs/micollab/",
-  email: process.env.BOT_EMAIL || "ankit.goud@hcltech.com",
-  password: process.env.BOT_PASSWORD || "Pepo@12134",
+  email: process.env.BOT_EMAIL,
+  password: process.env.BOT_PASSWORD,
   headless: true,
   slowMo: 50,
 };
@@ -680,6 +680,11 @@ async function callAlokUCA(page) {
 // MAIN
 // ============================================================
 (async () => {
+  if (!CONFIG.email || !CONFIG.password) {
+    console.error("ERROR: Email and password are required. Set BOT_EMAIL and BOT_PASSWORD environment variables or use the dashboard.");
+    process.exit(1);
+  }
+
   generateTTSAudio();
 
   const browser = await puppeteer.launch({

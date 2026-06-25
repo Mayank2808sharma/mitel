@@ -3,105 +3,408 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NovaMind Bot Dashboard</title>
+  <title>NovaMind AI Agent</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --bg: #f5f7fb;
+      --surface: #ffffff;
+      --surface2: #f0f2f7;
+      --border: #e2e6ef;
+      --border-hover: #c9cfe0;
+      --text: #1a1d2e;
+      --text-dim: #5f6880;
+      --text-muted: #8b93a7;
+      --accent: #6366f1;
+      --accent2: #0ea5e9;
+      --accent-soft: rgba(99,102,241,0.08);
+      --green: #10b981;
+      --green-soft: rgba(16,185,129,0.08);
+      --red: #ef4444;
+      --red-soft: rgba(239,68,68,0.08);
+    }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; color: #1a1a2e; min-height: 100vh; }
 
-    .header { background: #fff; padding: 16px 30px; border-bottom: 1px solid #e0e3e8; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-    .header-icon { width: 36px; height: 36px; background: linear-gradient(135deg, #4a90d9, #357abd); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 16px; }
-    .header h1 { font-size: 20px; font-weight: 600; color: #1a1a2e; }
-    .header-sub { font-size: 12px; color: #6b7280; margin-left: auto; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
 
-    .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    /* Soft gradient wash at top */
+    .bg-wash {
+      position: fixed; top: 0; left: 0; right: 0; height: 500px; z-index: 0; pointer-events: none;
+      background: linear-gradient(180deg,
+        rgba(99,102,241,0.04) 0%,
+        rgba(14,165,233,0.03) 40%,
+        transparent 100%);
+    }
 
-    .form-section { background: #fff; border: 1px solid #e0e3e8; border-radius: 10px; padding: 24px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-    .form-row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
-    .form-group { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 200px; }
-    .form-group label { font-size: 13px; color: #6b7280; font-weight: 500; }
-    .form-group input { background: #f8f9fb; border: 1px solid #d1d5db; border-radius: 6px; padding: 10px 14px; color: #1a1a2e; font-size: 14px; outline: none; transition: border-color 0.2s; }
-    .form-group input:focus { border-color: #4a90d9; background: #fff; }
+    /* Header */
+    .header {
+      position: relative; z-index: 10;
+      background: rgba(255,255,255,0.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px; height: 58px;
+      display: flex; align-items: center; gap: 12px;
+    }
 
-    .btn-start { background: #4a90d9; color: #fff; border: none; border-radius: 6px; padding: 10px 28px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; white-space: nowrap; }
-    .btn-start:hover { background: #357abd; }
-    .btn-start:disabled { background: #c5cdd8; color: #fff; cursor: not-allowed; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 15px; color: #fff;
+      box-shadow: 0 2px 8px rgba(99,102,241,0.25);
+    }
 
-    .console-section { background: #1e2330; border: 1px solid #e0e3e8; border-radius: 10px; margin-bottom: 20px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-    .console-header { background: #272d3d; padding: 10px 16px; display: flex; align-items: center; gap: 8px; }
-    .console-header span { font-size: 13px; color: #9ca3af; font-weight: 500; margin-left: 8px; }
-    .console-dot { width: 10px; height: 10px; border-radius: 50%; }
-    .console-dot.red { background: #ef4444; }
-    .console-dot.yellow { background: #f59e0b; }
-    .console-dot.green { background: #22c55e; }
-    .console-body { padding: 14px 16px; font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 12.5px; line-height: 1.7; max-height: 300px; overflow-y: auto; color: #a1a8b8; white-space: pre-wrap; word-break: break-word; }
-    .log-pass { color: #4ade80; }
+    .header-brand { display: flex; flex-direction: column; }
+    .header-title { font-size: 15px; font-weight: 700; color: var(--text); letter-spacing: -0.3px; }
+    .header-title span { color: var(--accent); }
+    .header-sub { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; }
+
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+    .status-pill {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; color: var(--text-muted);
+      background: var(--surface2); border: 1px solid var(--border);
+      padding: 5px 14px; border-radius: 20px; transition: all 0.3s;
+    }
+    .status-pill.active { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+    .status-pill .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--text-muted); transition: all 0.3s;
+    }
+    .status-pill.active .dot { background: var(--green); animation: pulse 1.5s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .container { position: relative; z-index: 5; max-width: 1260px; margin: 0 auto; padding: 22px; }
+
+    /* Credential bar */
+    .cred-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px 22px;
+      margin-bottom: 18px;
+      display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .cred-group { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 200px; }
+    .cred-group label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; }
+    .cred-group input {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 14px;
+      color: var(--text); font-size: 13px; font-family: 'JetBrains Mono', monospace;
+      outline: none; transition: all 0.2s;
+    }
+    .cred-group input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: #fff; }
+
+    .btn-run {
+      background: var(--accent); color: #fff; border: none;
+      border-radius: 10px; padding: 9px 26px;
+      font-size: 13px; font-weight: 700; font-family: 'Inter', sans-serif;
+      cursor: pointer; transition: all 0.2s;
+      display: flex; align-items: center; gap: 7px;
+      box-shadow: 0 2px 8px rgba(99,102,241,0.2);
+    }
+    .btn-run:hover { background: #4f46e5; box-shadow: 0 4px 14px rgba(99,102,241,0.3); transform: translateY(-1px); }
+    .btn-run:disabled { background: var(--border); box-shadow: none; cursor: not-allowed; transform: none; color: var(--text-muted); }
+    .btn-run svg { width: 14px; height: 14px; fill: currentColor; }
+
+    /* Main layout */
+    .main-layout { display: grid; grid-template-columns: 1fr 400px; gap: 18px; }
+    @media (max-width: 960px) { .main-layout { grid-template-columns: 1fr; } }
+
+    /* Console */
+    .console-wrap {
+      background: #1a1d2e;
+      border: 1px solid #2a2e40;
+      border-radius: 14px; overflow: hidden;
+      display: flex; flex-direction: column;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+    .console-head {
+      background: #20243a;
+      padding: 10px 16px;
+      border-bottom: 1px solid #2a2e40;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .cdot { width: 10px; height: 10px; border-radius: 50%; }
+    .cdot.r { background: #ef4444; }
+    .cdot.y { background: #f59e0b; }
+    .cdot.g { background: #22c55e; }
+    .console-head-title { font-size: 12px; color: #8b93a7; font-weight: 500; margin-left: 6px; }
+    .console-head-tag {
+      margin-left: auto; font-size: 10px; font-weight: 700;
+      color: var(--accent2); background: rgba(14,165,233,0.12);
+      padding: 2px 10px; border-radius: 5px; text-transform: uppercase; letter-spacing: 1px;
+    }
+
+    .console-body {
+      padding: 14px 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px; line-height: 1.85;
+      min-height: 460px; max-height: 460px;
+      overflow-y: auto; color: #8b93a7; flex: 1;
+    }
+    .console-body::-webkit-scrollbar { width: 5px; }
+    .console-body::-webkit-scrollbar-track { background: transparent; }
+    .console-body::-webkit-scrollbar-thumb { background: #2a2e40; border-radius: 3px; }
+
+    .log-line { padding: 1px 0; padding-left: 16px; position: relative; }
+    .log-line::before { content: '>'; position: absolute; left: 0; color: #3a3f55; font-weight: 600; }
+    .log-pass { color: #34d399; }
+    .log-pass::before { content: '+'; color: #34d399; }
     .log-fail { color: #f87171; }
+    .log-fail::before { content: '!'; color: #f87171; }
     .log-info { color: #60a5fa; }
-    .log-err { color: #f87171; font-weight: bold; }
+    .log-info::before { content: '*'; color: #60a5fa; }
+    .log-err { color: #fb7185; font-weight: 600; }
+    .log-err::before { content: 'x'; color: #fb7185; }
+    .log-summary { color: #a78bfa; font-weight: 600; }
+    .log-summary::before { content: '#'; color: #a78bfa; }
 
-    .overall-banner { text-align: center; padding: 14px; border-radius: 10px; font-size: 16px; font-weight: 600; margin-bottom: 20px; display: none; }
-    .overall-banner.passed { display: block; background: #ecfdf5; color: #16a34a; border: 1px solid #bbf7d0; }
-    .overall-banner.failed { display: block; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    /* Right panel */
+    .right-panel { display: flex; flex-direction: column; gap: 14px; }
 
-    .results-section { margin-bottom: 20px; }
-    .results-header { font-size: 16px; font-weight: 600; margin-bottom: 14px; color: #1a1a2e; }
-    .steps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+    /* Agent card */
+    .agent-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+      position: relative; overflow: hidden;
+    }
+    .agent-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 14px 14px 0 0;
+    }
 
-    .step-card { background: #fff; border: 1px solid #e0e3e8; border-radius: 10px; padding: 16px; transition: all 0.3s; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-    .step-card.passed { border-color: #86efac; background: #f0fdf4; }
-    .step-card.failed { border-color: #fca5a5; background: #fef2f2; }
-    .step-card.skipped { border-color: #d1d5db; background: #f9fafb; }
-    .step-card-top { display: flex; align-items: center; justify-content: space-between; }
-    .step-name { font-size: 14px; font-weight: 600; color: #1a1a2e; }
-    .step-badge { font-size: 11px; font-weight: 700; padding: 3px 12px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .step-badge.waiting { background: #f3f4f6; color: #9ca3af; }
-    .step-badge.running { background: #dbeafe; color: #2563eb; }
-    .step-badge.passed { background: #dcfce7; color: #16a34a; }
-    .step-badge.failed { background: #fee2e2; color: #dc2626; }
-    .step-badge.skipped { background: #f3f4f6; color: #6b7280; }
-    .step-reason { font-size: 12px; color: #dc2626; margin-top: 10px; padding: 8px 10px; background: #fff5f5; border: 1px solid #fee2e2; border-radius: 6px; font-family: monospace; }
+    .agent-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .agent-avatar {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 17px; color: #fff;
+      box-shadow: 0 3px 10px rgba(99,102,241,0.2);
+    }
+    .agent-meta { flex: 1; }
+    .agent-name { font-size: 14px; font-weight: 700; color: var(--text); }
+    .agent-role { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+    .agent-badge {
+      font-size: 10px; font-weight: 700; padding: 4px 10px;
+      border-radius: 6px; text-transform: uppercase; letter-spacing: 0.8px;
+      background: var(--surface2); color: var(--text-muted); transition: all 0.3s;
+    }
+    .agent-badge.active { background: var(--green-soft); color: var(--green); }
+    .agent-badge.done { background: var(--accent-soft); color: var(--accent); }
 
-    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #dbeafe; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px; vertical-align: middle; }
+    /* Thinking bubble */
+    .thinking {
+      display: none; padding: 10px 14px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(99,102,241,0.12);
+      border-radius: 10px; margin-bottom: 12px;
+      font-size: 12px; color: var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      align-items: center; gap: 10px;
+    }
+    .thinking.show { display: flex; }
+    .think-dots span {
+      display: inline-block; width: 4px; height: 4px; border-radius: 50%;
+      background: var(--accent); animation: dotPop 1.2s ease-in-out infinite;
+    }
+    .think-dots span:nth-child(2) { animation-delay: 0.15s; }
+    .think-dots span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes dotPop {
+      0%,80%,100% { opacity: 0.25; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1.3); }
+    }
+
+    /* Steps */
+    .pipe-label { font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px; }
+    .steps-list { display: flex; flex-direction: column; gap: 6px; }
+
+    .step-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 10px;
+      background: var(--surface2); border: 1px solid transparent;
+      transition: all 0.35s cubic-bezier(0.16,1,0.3,1);
+    }
+    .step-row.running { border-color: rgba(99,102,241,0.25); background: var(--accent-soft); }
+    .step-row.passed { border-color: rgba(16,185,129,0.25); background: var(--green-soft); }
+    .step-row.failed { border-color: rgba(239,68,68,0.25); background: var(--red-soft); }
+
+    .step-num {
+      width: 26px; height: 26px; border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; flex-shrink: 0;
+      background: var(--border); color: var(--text-muted); transition: all 0.35s;
+    }
+    .step-row.running .step-num { background: rgba(99,102,241,0.15); color: var(--accent); }
+    .step-row.passed .step-num { background: rgba(16,185,129,0.15); color: var(--green); }
+    .step-row.failed .step-num { background: rgba(239,68,68,0.15); color: var(--red); }
+
+    .step-content { flex: 1; min-width: 0; }
+    .step-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .step-error {
+      font-size: 10.5px; color: var(--red); margin-top: 4px;
+      font-family: 'JetBrains Mono', monospace; line-height: 1.4;
+      white-space: pre-wrap; word-break: break-word;
+    }
+
+    .step-tag {
+      font-size: 10px; font-weight: 700; padding: 3px 9px;
+      border-radius: 6px; text-transform: uppercase; letter-spacing: 0.6px;
+      flex-shrink: 0; transition: all 0.3s;
+    }
+    .step-tag.waiting { background: var(--surface2); color: var(--text-muted); }
+    .step-tag.running { background: rgba(99,102,241,0.12); color: var(--accent); }
+    .step-tag.passed { background: rgba(16,185,129,0.12); color: var(--green); }
+    .step-tag.failed { background: rgba(239,68,68,0.12); color: var(--red); }
+    .step-tag.skipped { background: var(--surface2); color: var(--text-muted); }
+
+    .mini-spin {
+      display: inline-block; width: 10px; height: 10px;
+      border: 1.5px solid rgba(99,102,241,0.2); border-top-color: var(--accent);
+      border-radius: 50%; animation: spin 0.6s linear infinite;
+      margin-right: 4px; vertical-align: middle;
+    }
+    .num-spin {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(99,102,241,0.15); border-top-color: var(--accent);
+      border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    .step-row.running .step-num { animation: numGlow 1.5s ease-in-out infinite; }
+    @keyframes numGlow {
+      0%,100% { box-shadow: none; }
+      50% { box-shadow: 0 0 10px rgba(99,102,241,0.2); }
+    }
+
+    /* Result banner */
+    .result-banner {
+      display: none; padding: 13px 16px; border-radius: 12px;
+      font-size: 13px; font-weight: 700;
+      align-items: center; gap: 10px;
+      animation: bannerPop 0.4s cubic-bezier(0.16,1,0.3,1);
+    }
+    @keyframes bannerPop { from { opacity: 0; transform: scale(0.96); } }
+    .result-banner svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .result-banner.passed {
+      display: flex; background: var(--green-soft);
+      border: 1px solid rgba(16,185,129,0.2); color: #059669;
+    }
+    .result-banner.failed {
+      display: flex; background: var(--red-soft);
+      border: 1px solid rgba(239,68,68,0.2); color: #dc2626;
+    }
+
+    /* Run meta chips */
+    .run-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+    .meta-chip {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 11px; color: var(--text-muted); font-weight: 500;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 4px 12px; border-radius: 8px;
+    }
+    .meta-chip svg { width: 12px; height: 12px; stroke: var(--text-muted); fill: none; stroke-width: 2; }
+
+    /* Step animations */
+    .step-row { animation: stepSlide 0.3s cubic-bezier(0.16,1,0.3,1) backwards; }
+    .step-row:nth-child(1) { animation-delay: 0s; }
+    .step-row:nth-child(2) { animation-delay: 0.03s; }
+    .step-row:nth-child(3) { animation-delay: 0.06s; }
+    .step-row:nth-child(4) { animation-delay: 0.09s; }
+    .step-row:nth-child(5) { animation-delay: 0.12s; }
+    .step-row:nth-child(6) { animation-delay: 0.15s; }
+    @keyframes stepSlide { from { opacity: 0; transform: translateX(10px); } }
   </style>
 </head>
 <body>
+  <div class="bg-wash"></div>
+
   <div class="header">
-    <div class="header-icon">N</div>
-    <h1>NovaMind Bot Dashboard</h1>
-    <span class="header-sub">MiCollab Automation</span>
+    <div class="logo">N</div>
+    <div class="header-brand">
+      <div class="header-title">NovaMind <span>AI</span></div>
+      <div class="header-sub">Autonomous Agent</div>
+    </div>
+    <div class="header-right">
+      <div class="status-pill" id="statusPill">
+        <div class="dot"></div>
+        <span id="statusText">Idle</span>
+      </div>
+    </div>
   </div>
 
   <div class="container">
-    <div class="form-section">
-      <div class="form-row">
-        <div class="form-group">
-          <label>Email</label>
-          <input type="email" id="email" placeholder="Enter email" value="ankit.goud@hcltech.com">
-        </div>
-        <div class="form-group">
-          <label>Password</label>
-          <input type="text" id="password" placeholder="Enter password" value="Pepo@12134">
-        </div>
-        <button class="btn-start" id="startBtn" onclick="startBot()">Start Script</button>
+    <div class="cred-bar">
+      <div class="cred-group">
+        <label>Email</label>
+        <input type="email" id="email" placeholder="agent@company.com" >
       </div>
+      <div class="cred-group">
+        <label>Password</label>
+        <input type="text" id="password" placeholder="Enter password" >
+      </div>
+      <button class="btn-run" id="startBtn" onclick="startBot()">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        Execute
+      </button>
     </div>
 
-    <div class="console-section">
-      <div class="console-header">
-        <div class="console-dot red"></div>
-        <div class="console-dot yellow"></div>
-        <div class="console-dot green"></div>
-        <span>Console Output</span>
+    <div class="main-layout">
+      <div class="console-wrap">
+        <div class="console-head">
+          <div class="cdot r"></div>
+          <div class="cdot y"></div>
+          <div class="cdot g"></div>
+          <span class="console-head-title">Agent Log</span>
+          <div class="console-head-tag" id="consoleTag">Standby</div>
+        </div>
+        <div class="console-body" id="consoleOutput"><div class="log-line" style="color:#6366f1;font-style:italic"> NovaMind agent ready. Awaiting instructions...</div></div>
       </div>
-      <div class="console-body" id="consoleOutput">Waiting to start...</div>
-    </div>
 
-    <div id="overallBanner" class="overall-banner"></div>
+      <div class="right-panel">
+        <div class="agent-card">
+          <div class="agent-head">
+            <div class="agent-avatar">N</div>
+            <div class="agent-meta">
+              <div class="agent-name">NovaMind Agent</div>
+              <div class="agent-role">MiCollab Automation Tester</div>
+            </div>
+            <div class="agent-badge" id="agentBadge">Idle</div>
+          </div>
+          <div class="thinking" id="agentThinking">
+            <div class="think-dots"><span></span><span></span><span></span></div>
+            <span id="thinkingText">Initializing...</span>
+          </div>
+          <div class="pipe-label">Execution Pipeline</div>
+          <div class="steps-list" id="stepsList"></div>
+        </div>
 
-    <div class="results-section">
-      <div class="results-header">Step Results</div>
-      <div class="steps-grid" id="stepsGrid"></div>
+        <div id="resultBanner" class="result-banner"></div>
+
+        <div class="run-meta" id="runMeta" style="display:none">
+          <div class="meta-chip" id="metaTime">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span></span>
+          </div>
+          <div class="meta-chip" id="metaDuration">
+            <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span></span>
+          </div>
+          <div class="meta-chip" id="metaSteps">
+            <svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span></span>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -115,208 +418,199 @@
       { id: 6, name: "Call Alok" },
     ];
 
-    let stepStates = {};
-    let currentStep = null;
-    let stepErrors = {};
-    let ws = null;
+    const THOUGHTS = {
+      1: "Navigating to MiCollab and authenticating...",
+      2: "Configuring softphone module...",
+      3: "Scanning contact presence status...",
+      4: "Composing and sending test message...",
+      5: "Creating stream and verifying delivery...",
+      6: "Initiating voice call with TTS audio...",
+    };
+
+    let stepStates = {}, currentStep = null, stepErrors = {}, ws = null, startTime = null, timerInterval = null;
 
     function initSteps() {
-      const grid = document.getElementById("stepsGrid");
-      grid.innerHTML = "";
-      stepStates = {};
-      stepErrors = {};
-      currentStep = null;
-      STEPS.forEach((s) => {
-        stepStates[s.id] = "waiting";
-        stepErrors[s.id] = [];
-        const card = document.createElement("div");
-        card.className = "step-card";
-        card.id = "step-card-" + s.id;
-        card.innerHTML = `
-          <div class="step-card-top">
-            <span class="step-name">Step ${s.id}: ${s.name}</span>
-            <span class="step-badge waiting" id="step-badge-${s.id}">Waiting</span>
+      const list = document.getElementById("stepsList");
+      list.innerHTML = "";
+      stepStates = {}; stepErrors = {}; currentStep = null;
+      STEPS.forEach(s => {
+        stepStates[s.id] = "waiting"; stepErrors[s.id] = [];
+        const row = document.createElement("div");
+        row.className = "step-row"; row.id = "step-row-" + s.id;
+        row.innerHTML = `
+          <div class="step-num" id="step-num-${s.id}">${s.id}</div>
+          <div class="step-content">
+            <div class="step-title">${s.name}</div>
+            <div class="step-error" id="step-error-${s.id}" style="display:none"></div>
           </div>
-          <div class="step-reason" id="step-reason-${s.id}" style="display:none"></div>
-        `;
-        grid.appendChild(card);
+          <span class="step-tag waiting" id="step-tag-${s.id}">Waiting</span>`;
+        list.appendChild(row);
       });
     }
 
-    function updateStepUI(id, status, reason) {
-      const card = document.getElementById("step-card-" + id);
-      const badge = document.getElementById("step-badge-" + id);
-      const reasonEl = document.getElementById("step-reason-" + id);
-      if (!card) return;
-
-      card.className = "step-card" + (status === "passed" ? " passed" : status === "failed" ? " failed" : status === "skipped" ? " skipped" : "");
-      badge.className = "step-badge " + status;
-
-      if (status === "running") badge.innerHTML = '<span class="spinner"></span>Running';
-      else if (status === "passed") badge.textContent = "Passed";
-      else if (status === "failed") badge.textContent = "Failed";
-      else if (status === "skipped") badge.textContent = "Skipped";
-      else badge.textContent = "Waiting";
-
-      if (reason) {
-        reasonEl.textContent = reason;
-        reasonEl.style.display = "block";
+    function updateStep(id, status, reason) {
+      const row = document.getElementById("step-row-" + id);
+      const num = document.getElementById("step-num-" + id);
+      const tag = document.getElementById("step-tag-" + id);
+      const err = document.getElementById("step-error-" + id);
+      if (!row) return;
+      row.className = "step-row " + status;
+      tag.className = "step-tag " + status;
+      if (status === "running") {
+        tag.innerHTML = '<span class="mini-spin"></span>Active';
+        num.innerHTML = '<div class="num-spin"></div>';
+      } else if (status === "passed") {
+        tag.textContent = "Passed";
+        num.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>';
+      } else if (status === "failed") {
+        tag.textContent = "Failed";
+        num.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+      } else if (status === "skipped") {
+        tag.textContent = "Skipped"; num.textContent = "-";
       } else {
-        reasonEl.style.display = "none";
+        tag.textContent = "Waiting"; num.textContent = id;
       }
+      if (reason) { err.textContent = reason; err.style.display = "block"; }
+      else { err.style.display = "none"; }
+    }
+
+    function setThinking(t) {
+      const el = document.getElementById("agentThinking"), tx = document.getElementById("thinkingText");
+      if (t) { tx.textContent = t; el.classList.add("show"); } else { el.classList.remove("show"); }
     }
 
     function appendLog(text) {
       const el = document.getElementById("consoleOutput");
-      const line = document.createElement("div");
-      line.className = "log-line";
-
-      if (/PASSED|✅/.test(text)) line.className += " log-pass";
-      else if (/FAILED|ERROR|❌/.test(text)) line.className += " log-fail";
-      else if (/\[ERR\]/.test(text)) line.className += " log-err";
-      else if (/STEP|Navigating|Entering|Logging|Enabling|Searching|Opening|Sending|Creating|Injecting|Hanging|Holding|Waiting|Dismissing/.test(text)) line.className += " log-info";
-
-      line.textContent = text;
-      el.appendChild(line);
-      el.scrollTop = el.scrollHeight;
+      const d = document.createElement("div"); d.className = "log-line";
+      if (/PASSED|✅/.test(text)) d.className += " log-pass";
+      else if (/FAILED|ERROR|❌/.test(text)) d.className += " log-fail";
+      else if (/\[ERR\]/.test(text)) d.className += " log-err";
+      else if (/RESULTS SUMMARY|={5,}/.test(text)) d.className += " log-summary";
+      else if (/STEP|Navigating|Entering|Logging|Enabling|Searching|Opening|Sending|Creating|Injecting|Hanging|Holding|Waiting|Dismissing/i.test(text)) d.className += " log-info";
+      d.textContent = text; el.appendChild(d); el.scrollTop = el.scrollHeight;
     }
 
     function parseLine(line) {
-      // 1) Check for step PASS/FAIL/DONE *before* step start detection
-      //    so "--- Step 3 DONE ---" doesn't get eaten by the start regex
-
-      // RESULTS SUMMARY lines like "  Step 3 (Alok Online): PASSED"
       let m = line.match(/Step\s*(\d)\s*\([^)]*\):\s*(PASSED|FAILED)/i);
       if (m) {
         const id = parseInt(m[1]);
-        if (/PASSED/i.test(m[2])) {
-          stepStates[id] = "passed";
-          updateStepUI(id, "passed");
-        } else {
-          stepStates[id] = "failed";
-          const reasons = stepErrors[id] || [];
-          updateStepUI(id, "failed", reasons.join("\n") || "Step failed");
-        }
+        if (/PASSED/i.test(m[2])) { stepStates[id] = "passed"; updateStep(id, "passed"); }
+        else { stepStates[id] = "failed"; updateStep(id, "failed", (stepErrors[id]||[]).join("\n") || "Step failed"); }
         return;
       }
-
-      // "--- Step N PASSED/FAILED/DONE ---" or "--- Softphone step PASSED ---"
       m = line.match(/---\s*(?:Step|Softphone step)\s*(\d)?\s*(PASSED|FAILED|DONE)\s*---/i);
       if (m) {
         const id = m[1] ? parseInt(m[1]) : 2;
-        if (/PASSED/i.test(m[2])) {
-          stepStates[id] = "passed";
-          updateStepUI(id, "passed");
-        } else if (/FAILED/i.test(m[2])) {
-          stepStates[id] = "failed";
-          const reasons = stepErrors[id] || [];
-          updateStepUI(id, "failed", reasons.join("\n") || "Step failed");
-        } else if (/DONE/i.test(m[2])) {
-          if (stepErrors[id] && stepErrors[id].length > 0) {
-            stepStates[id] = "failed";
-            updateStepUI(id, "failed", stepErrors[id].join("\n"));
-          } else {
-            stepStates[id] = "passed";
-            updateStepUI(id, "passed");
-          }
+        if (/PASSED/i.test(m[2])) { stepStates[id] = "passed"; updateStep(id, "passed"); }
+        else if (/FAILED/i.test(m[2])) { stepStates[id] = "failed"; updateStep(id, "failed", (stepErrors[id]||[]).join("\n") || "Step failed"); }
+        else if (/DONE/i.test(m[2])) {
+          if (stepErrors[id] && stepErrors[id].length) { stepStates[id] = "failed"; updateStep(id, "failed", stepErrors[id].join("\n")); }
+          else { stepStates[id] = "passed"; updateStep(id, "passed"); }
         }
-        return;
+        setThinking(null); return;
       }
-
-      // 2) Detect step start: "--- STEP N: ..." (must have colon after number)
       m = line.match(/---\s*STEP\s*(\d)\s*:/i);
       if (m) {
-        const id = parseInt(m[1]);
-        currentStep = id;
-        stepStates[id] = "running";
-        updateStepUI(id, "running");
-        return;
+        const id = parseInt(m[1]); currentStep = id;
+        stepStates[id] = "running"; updateStep(id, "running");
+        setThinking(THOUGHTS[id] || "Processing..."); return;
       }
-
-      // 3) Step 1 start (no "STEP 1:" header, uses "[1] Navigating...")
       if (/\[1\]\s*Navigating/i.test(line) && stepStates[1] === "waiting") {
-        currentStep = 1;
-        stepStates[1] = "running";
-        updateStepUI(1, "running");
+        currentStep = 1; stepStates[1] = "running"; updateStep(1, "running"); setThinking(THOUGHTS[1]);
       }
-
-      // 4) Step 1 login complete
-      if (/Login complete/i.test(line)) {
-        stepStates[1] = "passed";
-        updateStepUI(1, "passed");
-      }
-
-      // 5) Capture errors for current step
+      if (/Login complete/i.test(line)) { stepStates[1] = "passed"; updateStep(1, "passed"); setThinking(null); }
       if (currentStep && (/ERROR/i.test(line) || /❌/.test(line))) {
         if (!stepErrors[currentStep]) stepErrors[currentStep] = [];
         stepErrors[currentStep].push(line.trim());
       }
     }
 
+    function fmt(ms) { const s = Math.floor(ms/1000), m = Math.floor(s/60); return m ? `${m}m ${s%60}s` : `${s}s`; }
+
     function startBot() {
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value.trim();
-      if (!email || !password) { alert("Please enter both email and password"); return; }
+      if (!email || !password) return;
 
       document.getElementById("startBtn").disabled = true;
       document.getElementById("consoleOutput").innerHTML = "";
-      document.getElementById("overallBanner").className = "overall-banner";
-      document.getElementById("overallBanner").style.display = "none";
+      document.getElementById("resultBanner").className = "result-banner";
+      document.getElementById("resultBanner").style.display = "none";
+      document.getElementById("statusPill").classList.add("active");
+      document.getElementById("statusText").textContent = "Running";
+      document.getElementById("consoleTag").textContent = "Live";
+      document.getElementById("agentBadge").textContent = "Active";
+      document.getElementById("agentBadge").className = "agent-badge active";
+      document.getElementById("runMeta").style.display = "none";
       initSteps();
 
-      const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-      ws = new WebSocket(`${protocol}//${location.host}/ws`);
+      startTime = Date.now();
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        const sp = document.getElementById("metaDuration").querySelector("span");
+        if (sp) sp.textContent = fmt(Date.now() - startTime);
+      }, 1000);
+
+      appendLog("NovaMind agent initiated");
+      appendLog("Target: MiCollab Web Client");
+      appendLog("");
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws`);
 
       ws.onopen = () => {
         ws.send(JSON.stringify({ action: "start", email, password }));
-        appendLog("Bot started...");
+        setThinking("Launching headless browser...");
       };
 
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
-        if (msg.type === "log") {
-          appendLog(msg.data);
-          parseLine(msg.data);
-        } else if (msg.type === "done") {
-          // Mark steps that never ran as "skipped", not failed
-          STEPS.forEach((s) => {
+        if (msg.type === "log") { appendLog(msg.data); parseLine(msg.data); }
+        else if (msg.type === "done") {
+          clearInterval(timerInterval); setThinking(null);
+          STEPS.forEach(s => {
             if (stepStates[s.id] === "waiting" || stepStates[s.id] === "running") {
-              stepStates[s.id] = "skipped";
-              updateStepUI(s.id, "skipped");
+              stepStates[s.id] = "skipped"; updateStep(s.id, "skipped");
             }
           });
-
-          const ran = STEPS.filter((s) => stepStates[s.id] === "passed" || stepStates[s.id] === "failed");
-          const allRanPassed = ran.length > 0 && ran.every((s) => stepStates[s.id] === "passed");
-          const banner = document.getElementById("overallBanner");
-          if (allRanPassed) {
-            banner.textContent = "All Steps Passed";
-            banner.className = "overall-banner passed";
-          } else if (ran.some((s) => stepStates[s.id] === "failed")) {
-            banner.textContent = "Some Steps Failed";
-            banner.className = "overall-banner failed";
-          } else {
-            banner.textContent = "Completed";
-            banner.className = "overall-banner passed";
+          const ran = STEPS.filter(s => stepStates[s.id]==="passed"||stepStates[s.id]==="failed");
+          const passed = ran.filter(s => stepStates[s.id]==="passed").length;
+          const failed = ran.filter(s => stepStates[s.id]==="failed").length;
+          const banner = document.getElementById("resultBanner");
+          if (!failed && ran.length) {
+            banner.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>All tests passed';
+            banner.className = "result-banner passed";
+          } else if (failed) {
+            banner.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' + failed + ' of ' + ran.length + ' tests failed';
+            banner.className = "result-banner failed";
           }
-          banner.style.display = "block";
-
+          banner.style.display = "flex";
+          document.getElementById("statusPill").classList.remove("active");
+          document.getElementById("statusText").textContent = "Complete";
+          document.getElementById("consoleTag").textContent = "Done";
+          document.getElementById("agentBadge").textContent = "Done";
+          document.getElementById("agentBadge").className = "agent-badge done";
           document.getElementById("startBtn").disabled = false;
-          appendLog(msg.code === 0 ? "\n--- Bot finished successfully ---" : "\n--- Bot finished with errors ---");
+          document.getElementById("runMeta").style.display = "flex";
+          document.getElementById("metaTime").querySelector("span").textContent = new Date().toLocaleTimeString();
+          document.getElementById("metaDuration").querySelector("span").textContent = fmt(Date.now() - startTime);
+          document.getElementById("metaSteps").querySelector("span").textContent = passed + "/" + ran.length + " passed";
+          appendLog(""); appendLog("Agent execution complete. Exit code: " + msg.code);
           ws.close();
         } else if (msg.type === "error") {
           appendLog("[ERROR] " + msg.data);
           document.getElementById("startBtn").disabled = false;
+          document.getElementById("statusPill").classList.remove("active");
+          document.getElementById("statusText").textContent = "Error"; setThinking(null);
         }
       };
 
       ws.onerror = () => {
-        appendLog("[ERROR] WebSocket connection failed");
+        appendLog("[ERROR] Connection lost");
         document.getElementById("startBtn").disabled = false;
-      };
-
-      ws.onclose = () => {
-        document.getElementById("startBtn").disabled = false;
+        document.getElementById("statusPill").classList.remove("active");
+        document.getElementById("statusText").textContent = "Disconnected";
+        clearInterval(timerInterval); setThinking(null);
       };
     }
 
