@@ -707,10 +707,10 @@ async function callAlokUCA(page) {
     const softphoneOk = await enableSoftphone(page);
 
     // Step 3: Check Alok UCA online status (READ-ONLY)
-    // const alokOk = await checkAlokOnlineStatus(page);
+    const alokOk = await checkAlokOnlineStatus(page);
 
     // Step 4: Message Alok UCA & check delivery
-    // const msgOk = await messageAlokUCA(page);
+    const msgOk = await messageAlokUCA(page);
 
     // Step 5: Call Alok UCA, check pickup, wait 5s, hang up
     const callOk = await callAlokUCA(page);
