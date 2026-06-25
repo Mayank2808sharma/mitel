@@ -1,4 +1,8 @@
 const puppeteer = require("puppeteer");
+const { execSync } = require("child_process");
+const path = require("path");
+const fs = require("fs");
+const os = require("os");
 
 const CONFIG = {
   url: "https://ift-noidamas01.sveapps.com/ucs/micollab/",
@@ -7,6 +11,33 @@ const CONFIG = {
   headless: true,
   slowMo: 50,
 };
+
+const TTS_TEXT = "Hi, this is a test call from NovaMind AI";
+const TTS_AUDIO_PATH = path.resolve(__dirname, "novamind-tts.wav");
+
+function generateTTSAudio() {
+  if (fs.existsSync(TTS_AUDIO_PATH)) {
+    console.log("[TTS] Audio file already exists:", TTS_AUDIO_PATH);
+    return;
+  }
+  const platform = os.platform();
+  console.log(`[TTS] Generating audio on platform: ${platform}`);
+  if (platform === "darwin") {
+    execSync(`say -o "${TTS_AUDIO_PATH}" --data-format=LEI16@48000 "${TTS_TEXT}"`);
+  } else if (platform === "win32") {
+    const psScript = `
+Add-Type -AssemblyName System.Speech
+$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$synth.SetOutputToWaveFile('${TTS_AUDIO_PATH.replace(/\\/g, "\\\\")}')
+$synth.Speak('${TTS_TEXT}')
+$synth.Dispose()
+`;
+    execSync(`powershell -Command "${psScript.replace(/"/g, '\\"')}"`, { shell: true });
+  } else {
+    execSync(`espeak "${TTS_TEXT}" --stdout > "${TTS_AUDIO_PATH}"`);
+  }
+  console.log("[TTS] Audio file created:", TTS_AUDIO_PATH);
+}
 
 async function clickDivButton(page, text) {
   await page.evaluate((t) => {
@@ -549,8 +580,37 @@ async function callAlokUCA(page) {
     return false;
   }
 
-  // Call was picked up — wait 5 seconds, but verify the call stays active
-  console.log("[27] Call connected! Waiting 5 seconds...");
+  // Call was picked up — refresh the audio track on the active RTCPeerConnection
+  // so the TTS WAV is definitely being sent to the remote party
+  console.log("[27] Call connected! Injecting TTS audio into call...");
+  const audioInjected = await page.evaluate(async () => {
+    try {
+      // Get a fresh audio stream from the fake mic device (fed by --use-file-for-fake-audio-capture)
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const newTrack = stream.getAudioTracks()[0];
+
+      // Find all active RTCPeerConnections and replace their audio track
+      // Chrome stores them — we can find senders via the global pc reference or by patching
+      const pcs = window.__rtcPeerConnections || [];
+      let replaced = 0;
+      for (const pc of pcs) {
+        const senders = pc.getSenders();
+        for (const sender of senders) {
+          if (sender.track && sender.track.kind === "audio") {
+            await sender.replaceTrack(newTrack);
+            replaced++;
+          }
+        }
+      }
+      return { success: true, replaced, trackLabel: newTrack.label };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  });
+  console.log("    Audio injection result:", JSON.stringify(audioInjected));
+
+  console.log("    TTS audio: \"" + TTS_TEXT + "\"");
+  console.log("    Holding call for 5 seconds...");
   let callDropped = false;
   for (let i = 1; i <= 5; i++) {
     await new Promise((r) => setTimeout(r, 1000));
@@ -609,11 +669,14 @@ async function callAlokUCA(page) {
 // MAIN
 // ============================================================
 (async () => {
+  // Generate TTS audio file (cross-platform: macOS/Windows/Linux)
+  generateTTSAudio();
+
   const browser = await puppeteer.launch({
     headless: CONFIG.headless,
     slowMo: CONFIG.slowMo,
     protocolTimeout: 60000,
-    args: ["--no-sandbox", "--disable-setuid-sandbox", "--ignore-certificate-errors", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--ignore-certificate-errors", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${TTS_AUDIO_PATH}`],
   });
 
   const page = await browser.newPage();
@@ -624,6 +687,18 @@ async function callAlokUCA(page) {
   const context = browser.defaultBrowserContext();
   await context.overridePermissions(CONFIG.url, ["microphone"]);
 
+  // Hook RTCPeerConnection so we can track active connections for audio injection
+  await page.evaluateOnNewDocument(() => {
+    window.__rtcPeerConnections = [];
+    const OrigPC = window.RTCPeerConnection;
+    window.RTCPeerConnection = function (...args) {
+      const pc = new OrigPC(...args);
+      window.__rtcPeerConnections.push(pc);
+      return pc;
+    };
+    window.RTCPeerConnection.prototype = OrigPC.prototype;
+  });
+
   try {
     // Step 1: Login
     await login(page);
@@ -632,10 +707,10 @@ async function callAlokUCA(page) {
     const softphoneOk = await enableSoftphone(page);
 
     // Step 3: Check Alok UCA online status (READ-ONLY)
-    const alokOk = await checkAlokOnlineStatus(page);
+    // const alokOk = await checkAlokOnlineStatus(page);
 
     // Step 4: Message Alok UCA & check delivery
-    const msgOk = await messageAlokUCA(page);
+    // const msgOk = await messageAlokUCA(page);
 
     // Step 5: Call Alok UCA, check pickup, wait 5s, hang up
     const callOk = await callAlokUCA(page);
