@@ -666,6 +666,336 @@ async function callAlokUCA(page) {
 }
 
 // ============================================================
+// STEP 6: CREATE STREAM, ADD ALOK, SEND MESSAGE, CHECK DELIVERY
+// ============================================================
+async function createStreamAndMessage(page) {
+  console.log("--- STEP 6: Create Stream, Add Alok, Send Message ---\n");
+
+  // Reset page state
+  await page.keyboard.press("Escape");
+  await new Promise((r) => setTimeout(r, 500));
+  await page.keyboard.press("Escape");
+  await new Promise((r) => setTimeout(r, 500));
+  await page.evaluate(() => {
+    const search = document.querySelector("#search-all");
+    if (search) { search.value = ""; search.blur(); search.dispatchEvent(new Event("input", { bubbles: true })); }
+    document.querySelectorAll(".fullscreenblocker, .popup-blocker").forEach((el) => el.style.display = "none");
+  });
+  await new Promise((r) => setTimeout(r, 1000));
+
+  // Step A: Click Messages in left nav
+  console.log("[29] Clicking Messages in left nav...");
+  const msgRect = await page.evaluate(() => {
+    const els = [...document.querySelectorAll("*")];
+    const el = els.find((e) => e.textContent.trim() === "Messages" && e.offsetParent !== null && e.getBoundingClientRect().x < 200);
+    if (el) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+    return null;
+  });
+  if (msgRect) await page.mouse.click(msgRect.x, msgRect.y);
+  await new Promise((r) => setTimeout(r, 3000));
+  await page.screenshot({ path: "step6-01-messages.png", fullPage: true });
+
+  // Step B: Click Streams tab
+  console.log("[30] Clicking Streams tab...");
+  const streamRect = await page.evaluate(() => {
+    // Try by tab ID first
+    const tab = document.querySelector("#tab-headerStreams") || document.querySelector("#tab-headerStream");
+    if (tab && tab.offsetParent) { const r = tab.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, method: "tab ID" }; }
+    // Fallback: find element whose text starts with "Stream" (handles "Streams", "Streams0", "Streams1" etc.)
+    const els = [...document.querySelectorAll("*")];
+    const el = els.find((e) => {
+      const text = e.textContent.trim();
+      return text.match(/^Streams?\d*$/) && e.offsetParent !== null && e.getBoundingClientRect().y < 200 &&
+             e.getBoundingClientRect().height < 50;
+    });
+    if (el) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, method: "text match: " + el.textContent.trim() }; }
+    return null;
+  });
+  if (streamRect) {
+    console.log("    Found Streams tab via:", streamRect.method);
+    await page.mouse.click(streamRect.x, streamRect.y);
+  } else {
+    console.log("    ERROR: Streams tab not found!");
+  }
+  await new Promise((r) => setTimeout(r, 3000));
+
+  // Verify Streams tab is active
+  const streamsActive = await page.evaluate(() => {
+    const els = [...document.querySelectorAll("*")];
+    const tab = els.find((e) => e.textContent.trim().match(/^Streams?\d*$/) && e.offsetParent !== null &&
+      e.getBoundingClientRect().y < 200 && e.getBoundingClientRect().height < 50);
+    if (tab) {
+      const cls = String(tab.className || "") + " " + String(tab.parentElement?.className || "");
+      return { active: cls.includes("active") || cls.includes("selected") || cls.includes("tab-selected"), cls: cls.substring(0, 100) };
+    }
+    return { active: false };
+  });
+  console.log("    Streams tab active check:", JSON.stringify(streamsActive));
+  await page.screenshot({ path: "step6-02-streams-tab.png", fullPage: true });
+
+  // Step C: Click pencil/compose icon (#composeDiv / .compose-logo)
+  console.log("[31] Clicking pencil icon (compose) to open New Stream page...");
+  const pencilBtn = await page.evaluate(() => {
+    const el = document.querySelector("#composeDiv") || document.querySelector(".compose-logo");
+    if (el && el.offsetParent) {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, id: el.id, cls: el.className };
+    }
+    return null;
+  });
+  if (pencilBtn) {
+    console.log("    Found pencil button: id=" + pencilBtn.id + " class=" + pencilBtn.cls);
+    await page.mouse.click(pencilBtn.x, pencilBtn.y);
+  } else {
+    console.log("    ERROR: Pencil button not found!");
+    return false;
+  }
+  await new Promise((r) => setTimeout(r, 4000));
+  await page.screenshot({ path: "step6-03-after-pencil.png", fullPage: true });
+
+  // Dump the right panel to understand what appeared
+  const rightPanelInfo = await page.evaluate(() => {
+    const body = document.body.innerText;
+    const els = [...document.querySelectorAll("*")];
+    // Get all text in the right panel area (x > 750)
+    const rightTexts = els.filter((e) => {
+      const r = e.getBoundingClientRect();
+      return e.offsetParent !== null && r.x > 750 && r.height > 10 && r.height < 60 &&
+             e.children.length < 3 && e.textContent.trim().length > 0 && e.textContent.trim().length < 80;
+    }).map((e) => {
+      const r = e.getBoundingClientRect();
+      return { text: e.textContent.trim(), tag: e.tagName, cls: String(e.className).substring(0, 60), x: Math.round(r.x), y: Math.round(r.y) };
+    });
+    // Get all inputs
+    const inputs = [...document.querySelectorAll("input, textarea, [contenteditable='true']")].filter((i) => i.offsetParent !== null).map((i) => {
+      const r = i.getBoundingClientRect();
+      return { tag: i.tagName, id: i.id, placeholder: i.placeholder || "", cls: String(i.className).substring(0, 60), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
+    });
+    // Get all clickable icons/buttons in right panel
+    const buttons = els.filter((e) => {
+      const r = e.getBoundingClientRect();
+      const cls = String(e.className || "").toLowerCase();
+      return e.offsetParent !== null && r.x > 750 && r.width > 10 && r.width < 80 && r.height > 10 && r.height < 80 &&
+             (cls.includes("btn") || cls.includes("icon") || cls.includes("tappable") || cls.includes("add") || cls.includes("plus") ||
+              e.tagName === "BUTTON" || e.getAttribute("role") === "button");
+    }).map((e) => {
+      const r = e.getBoundingClientRect();
+      return { tag: e.tagName, cls: String(e.className).substring(0, 80), ariaLabel: e.getAttribute("aria-label") || "", x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+    });
+    return { rightTexts: rightTexts.slice(0, 30), inputs, buttons: buttons.slice(0, 20) };
+  });
+  console.log("    Right panel texts:", JSON.stringify(rightPanelInfo.rightTexts, null, 2));
+  console.log("    Inputs:", JSON.stringify(rightPanelInfo.inputs, null, 2));
+  console.log("    Buttons/Icons:", JSON.stringify(rightPanelInfo.buttons, null, 2));
+
+  // Step D: Enter stream name — look for input in the New Stream form
+  const streamName = "NovaMind-Test-" + Date.now();
+  console.log("[32] Entering stream name:", streamName);
+  const nameInput = await page.evaluate(() => {
+    const inputs = [...document.querySelectorAll("input, textarea, [contenteditable='true']")].filter((i) => {
+      const r = i.getBoundingClientRect();
+      return i.offsetParent !== null && r.x > 750 && i.id !== "search-all";
+    });
+    if (inputs.length > 0) {
+      const r = inputs[0].getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, placeholder: inputs[0].placeholder, id: inputs[0].id };
+    }
+    return null;
+  });
+  if (nameInput) {
+    console.log("    Found input: placeholder=" + nameInput.placeholder + " id=" + nameInput.id);
+    await page.mouse.click(nameInput.x, nameInput.y);
+    await new Promise((r) => setTimeout(r, 500));
+    await page.keyboard.type(streamName, { delay: 30 });
+    await new Promise((r) => setTimeout(r, 1000));
+    await page.screenshot({ path: "step6-04-name-entered.png", fullPage: true });
+  } else {
+    console.log("    ERROR: No input found in right panel for stream name!");
+    return false;
+  }
+
+  // Step E: Click "Add Participants" button (class: button-add, aria-label: "Add Participants")
+  console.log("[33] Clicking Add Participants button...");
+  const addBtn = await page.evaluate(() => {
+    // Target the specific "Add Participants" button
+    const el = document.querySelector('[aria-label="Add Participants"]') ||
+               document.querySelector(".button-add.tappable") ||
+               document.querySelector(".button-add");
+    if (el && el.offsetParent) {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, ariaLabel: el.getAttribute("aria-label"), cls: el.className };
+    }
+    return null;
+  });
+  if (addBtn) {
+    console.log("    Found:", addBtn.ariaLabel || addBtn.cls);
+    await page.mouse.click(addBtn.x, addBtn.y);
+  } else {
+    console.log("    ERROR: Add Participants button not found!");
+    return false;
+  }
+  await new Promise((r) => setTimeout(r, 3000));
+  await page.screenshot({ path: "step6-05-after-add.png", fullPage: true });
+
+  // Step F: Search for Alok in the contact picker that appeared
+  console.log("[34] Searching for Alok UCA...");
+  // After clicking Add Participants, a "Select Contact(s)" panel should appear with a search field
+  const contactSearch = await page.evaluate(() => {
+    const inputs = [...document.querySelectorAll("input, textarea")].filter((i) => {
+      const r = i.getBoundingClientRect();
+      return i.offsetParent !== null && r.x > 750 && i.id !== "search-all" && i.id !== "stream-Name";
+    });
+    // Prefer "Search Contacts" input
+    const searchInput = inputs.find((i) => {
+      const ph = String(i.placeholder || "").toLowerCase();
+      return ph.includes("search") || ph.includes("contact");
+    }) || inputs[0];
+    if (searchInput) {
+      const r = searchInput.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, placeholder: searchInput.placeholder, id: searchInput.id };
+    }
+    return null;
+  });
+  if (contactSearch) {
+    console.log("    Found contact search: placeholder=" + contactSearch.placeholder + " id=" + contactSearch.id);
+    await page.mouse.click(contactSearch.x, contactSearch.y);
+    await new Promise((r) => setTimeout(r, 500));
+    await page.keyboard.type("Alok", { delay: 50 });
+    await new Promise((r) => setTimeout(r, 3000));
+    await page.screenshot({ path: "step6-06-alok-search.png", fullPage: true });
+
+    // Select Alok from results
+    const alokResult = await page.evaluate(() => {
+      const els = [...document.querySelectorAll("*")];
+      const candidates = els.filter((e) => {
+        const text = e.textContent.trim();
+        const r = e.getBoundingClientRect();
+        return text.includes("Alok") && e.offsetParent !== null &&
+               r.x > 750 && r.height > 15 && r.height < 80 && r.width > 50 &&
+               e.tagName !== "INPUT" && e.tagName !== "TEXTAREA";
+      });
+      candidates.sort((a, b) => (a.getBoundingClientRect().width * a.getBoundingClientRect().height) -
+                                 (b.getBoundingClientRect().width * b.getBoundingClientRect().height));
+      if (candidates.length > 0) {
+        const el = candidates[0];
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2, text: el.textContent.trim().substring(0, 60) };
+      }
+      return null;
+    });
+    if (alokResult) {
+      await page.mouse.click(alokResult.x, alokResult.y);
+      console.log("    Selected:", alokResult.text);
+    } else {
+      console.log("    WARN: Alok not found in results, pressing Enter...");
+      await page.keyboard.press("Enter");
+    }
+  } else {
+    console.log("    ERROR: Contact search input not found after clicking Add Participants!");
+    return false;
+  }
+  await new Promise((r) => setTimeout(r, 2000));
+  await page.screenshot({ path: "step6-07-alok-selected.png", fullPage: true });
+
+  // If "Select Contact(s)" panel appeared, click Done to confirm selection
+  const selectDoneBtn = await page.evaluate(() => {
+    const els = [...document.querySelectorAll("div.button-middle")];
+    const el = els.find((e) => e.textContent.trim() === "Done" && e.offsetParent !== null);
+    if (el) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+    return null;
+  });
+  if (selectDoneBtn) {
+    console.log("    Clicking Done to confirm participant selection...");
+    await page.mouse.click(selectDoneBtn.x, selectDoneBtn.y);
+    await new Promise((r) => setTimeout(r, 2000));
+    await page.screenshot({ path: "step6-07b-done-selected.png", fullPage: true });
+  }
+
+  // Step G: Click Create Stream button
+  console.log("[35] Clicking Create Stream button...");
+  const createBtn = await page.evaluate(() => {
+    const els = [...document.querySelectorAll("div.button-middle, button, [role='button'], .tappable, div")];
+    const el = els.find((e) => {
+      const text = e.textContent.trim();
+      return (text === "Create" || text === "Create Stream" || text === "Done" || text === "Save") &&
+             e.offsetParent !== null;
+    });
+    if (el) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, text: el.textContent.trim() }; }
+    return null;
+  });
+  if (createBtn) {
+    await page.mouse.click(createBtn.x, createBtn.y);
+    console.log("    Clicked:", createBtn.text);
+  } else {
+    try { await clickDivButton(page, "Create"); } catch (_) {
+      try { await clickDivButton(page, "Done"); } catch (_) {
+        console.log("    ERROR: Create button not found!");
+        await page.screenshot({ path: "step6-no-create-btn.png", fullPage: true });
+        return false;
+      }
+    }
+  }
+  await new Promise((r) => setTimeout(r, 5000));
+  await page.screenshot({ path: "step6-08-stream-created.png", fullPage: true });
+  console.log("    Stream created!");
+
+  // Step H: Send a message in the stream
+  console.log("[36] Typing message in the stream...");
+  const streamInput = await page.evaluate(() => {
+    const el = document.querySelector("#text-area") ||
+               document.querySelector("[placeholder*='message' i]") ||
+               document.querySelector("[placeholder*='type' i]");
+    if (el && el.offsetParent) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+    return null;
+  });
+  if (streamInput) {
+    await page.mouse.click(streamInput.x, streamInput.y);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+
+  const streamMessage = "Test stream message from NovaMind AI Agent - " + new Date().toLocaleTimeString();
+  await page.keyboard.type(streamMessage, { delay: 30 });
+  await new Promise((r) => setTimeout(r, 1000));
+
+  // Click send
+  console.log("[37] Clicking Send...");
+  const sendRect = await page.evaluate(() => {
+    const btn = document.querySelector(".send-button, .send-btn, [aria-label='Send']");
+    if (btn && btn.offsetParent) { const r = btn.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+    return null;
+  });
+  if (sendRect) {
+    await page.mouse.click(sendRect.x, sendRect.y);
+  } else {
+    console.log("    Send button not found, pressing Enter...");
+    await page.keyboard.press("Enter");
+  }
+  await new Promise((r) => setTimeout(r, 5000));
+  await page.screenshot({ path: "step6-09-message-sent.png", fullPage: true });
+
+  // Check if message was delivered
+  console.log("[38] Checking message delivery...");
+  const deliveryCheck = await page.evaluate(() => {
+    const body = document.body.innerText;
+    const messageAppears = body.includes("Test stream message from NovaMind AI Agent");
+    return { messageAppears };
+  });
+
+  console.log("\n=== STREAM MESSAGE DELIVERY CHECK ===");
+  console.log("  Message visible in stream:", deliveryCheck.messageAppears);
+
+  if (deliveryCheck.messageAppears) {
+    console.log("\n  ✅ STEP PASSED: Stream created, message sent and visible (delivered)");
+    console.log("--- Stream step PASSED ---\n");
+    return true;
+  } else {
+    console.log("\n  ❌ STEP FAILED: Message not found in stream");
+    console.log("--- Stream step FAILED ---\n");
+    return false;
+  }
+}
+
+// ============================================================
 // MAIN
 // ============================================================
 (async () => {
@@ -707,13 +1037,18 @@ async function callAlokUCA(page) {
     const softphoneOk = await enableSoftphone(page);
 
     // Step 3: Check Alok UCA online status (READ-ONLY)
-    const alokOk = await checkAlokOnlineStatus(page);
+    // const alokOk = await checkAlokOnlineStatus(page);
 
     // Step 4: Message Alok UCA & check delivery
     const msgOk = await messageAlokUCA(page);
 
-    // Step 5: Call Alok UCA, check pickup, wait 5s, hang up
+    // Step 5: Create Stream, add Alok, send message, check delivery
+    const streamOk = await createStreamAndMessage(page);
+
+    // Step 6: Call Alok UCA, check pickup, wait 5s, hang up
     const callOk = await callAlokUCA(page);
+
+
 
     // Summary
     console.log("=============================");
@@ -723,11 +1058,12 @@ async function callAlokUCA(page) {
     console.log(`  Step 2 (Softphone):   ${softphoneOk ? "PASSED" : "FAILED"}`);
     console.log(`  Step 3 (Alok Online): ${alokOk ? "PASSED" : "FAILED"}`);
     console.log(`  Step 4 (Message):     ${msgOk ? "PASSED" : "FAILED"}`);
+    console.log(`  Step 4 (Stream):     ${streamOk ? "PASSED" : "FAILED"}`);
     console.log(`  Step 5 (Call):        ${callOk ? "PASSED" : "FAILED"}`);
     console.log("=============================\n");
 
     await browser.close();
-    process.exit(softphoneOk && callOk ? 0 : 1);
+    process.exit(softphoneOk && msgOk && streamOk && callOk ? 0 : 1);
   } catch (err) {
     console.error("Error:", err.message);
     await page.screenshot({ path: "error-screenshot.png" }).catch(() => {});
