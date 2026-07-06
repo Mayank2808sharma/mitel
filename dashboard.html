@@ -427,7 +427,7 @@
       6: "Initiating voice call with TTS audio...",
     };
 
-    let stepStates = {}, currentStep = null, stepErrors = {}, ws = null, startTime = null, timerInterval = null;
+    let stepStates = {}, currentStep = null, stepErrors = {}, ws = null, startTime = null, timerInterval = null, runFinished = false;
 
     function initSteps() {
       const list = document.getElementById("stepsList");
@@ -491,6 +491,7 @@
     }
 
     function parseLine(line) {
+      // Summary line: "Step 2 (Softphone): PASSED"
       let m = line.match(/Step\s*(\d)\s*\([^)]*\):\s*(PASSED|FAILED)/i);
       if (m) {
         const id = parseInt(m[1]);
@@ -498,9 +499,10 @@
         else { stepStates[id] = "failed"; updateStep(id, "failed", (stepErrors[id]||[]).join("\n") || "Step failed"); }
         return;
       }
+      // Inline result: "--- Step 3 DONE ---" or "--- Softphone step FAILED ---"
       m = line.match(/---\s*(?:Step|Softphone step)\s*(\d)?\s*(PASSED|FAILED|DONE)\s*---/i);
       if (m) {
-        const id = m[1] ? parseInt(m[1]) : 2;
+        const id = m[1] ? parseInt(m[1]) : (currentStep || 2);
         if (/PASSED/i.test(m[2])) { stepStates[id] = "passed"; updateStep(id, "passed"); }
         else if (/FAILED/i.test(m[2])) { stepStates[id] = "failed"; updateStep(id, "failed", (stepErrors[id]||[]).join("\n") || "Step failed"); }
         else if (/DONE/i.test(m[2])) {
@@ -509,16 +511,24 @@
         }
         setThinking(null); return;
       }
+      // Step header: "--- STEP 3: Check Alok ---"
       m = line.match(/---\s*STEP\s*(\d)\s*:/i);
       if (m) {
         const id = parseInt(m[1]); currentStep = id;
         stepStates[id] = "running"; updateStep(id, "running");
         setThinking(THOUGHTS[id] || "Processing..."); return;
       }
+      // Login start detection
       if (/\[1\]\s*Navigating/i.test(line) && stepStates[1] === "waiting") {
         currentStep = 1; stepStates[1] = "running"; updateStep(1, "running"); setThinking(THOUGHTS[1]);
+        return;
       }
-      if (/Login complete/i.test(line)) { stepStates[1] = "passed"; updateStep(1, "passed"); setThinking(null); }
+      // Login success — only if step 1 hasn't already been marked failed
+      if (/Login complete/i.test(line) && stepStates[1] !== "failed") {
+        stepStates[1] = "passed"; updateStep(1, "passed"); setThinking(null);
+        return;
+      }
+      // Error accumulation for current step
       if (currentStep && (/ERROR/i.test(line) || /❌/.test(line))) {
         if (!stepErrors[currentStep]) stepErrors[currentStep] = [];
         stepErrors[currentStep].push(line.trim());
@@ -527,11 +537,27 @@
 
     function fmt(ms) { const s = Math.floor(ms/1000), m = Math.floor(s/60); return m ? `${m}m ${s%60}s` : `${s}s`; }
 
+    function finishRun() {
+      if (runFinished) return;
+      runFinished = true;
+      clearInterval(timerInterval);
+      setThinking(null);
+      document.getElementById("statusPill").classList.remove("active");
+      document.getElementById("startBtn").disabled = false;
+    }
+
     function startBot() {
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value.trim();
       if (!email || !password) return;
 
+      // Close previous WebSocket if still open
+      if (ws) {
+        try { ws.close(); } catch (_) {}
+        ws = null;
+      }
+
+      runFinished = false;
       document.getElementById("startBtn").disabled = true;
       document.getElementById("consoleOutput").innerHTML = "";
       document.getElementById("resultBanner").className = "result-banner";
@@ -564,10 +590,12 @@
       };
 
       ws.onmessage = (e) => {
-        const msg = JSON.parse(e.data);
+        let msg;
+        try { msg = JSON.parse(e.data); } catch { return; }
+
         if (msg.type === "log") { appendLog(msg.data); parseLine(msg.data); }
         else if (msg.type === "done") {
-          clearInterval(timerInterval); setThinking(null);
+          finishRun();
           STEPS.forEach(s => {
             if (stepStates[s.id] === "waiting" || stepStates[s.id] === "running") {
               stepStates[s.id] = "skipped"; updateStep(s.id, "skipped");
@@ -590,12 +618,10 @@
             banner.className = "result-banner failed";
             banner.style.display = "flex";
           }
-          document.getElementById("statusPill").classList.remove("active");
           document.getElementById("statusText").textContent = "Complete";
           document.getElementById("consoleTag").textContent = "Done";
           document.getElementById("agentBadge").textContent = "Done";
           document.getElementById("agentBadge").className = "agent-badge done";
-          document.getElementById("startBtn").disabled = false;
           document.getElementById("runMeta").style.display = "flex";
           document.getElementById("metaTime").querySelector("span").textContent = new Date().toLocaleTimeString();
           document.getElementById("metaDuration").querySelector("span").textContent = fmt(Date.now() - startTime);
@@ -604,19 +630,27 @@
           ws.close();
         } else if (msg.type === "error") {
           appendLog("[ERROR] " + msg.data);
-          document.getElementById("startBtn").disabled = false;
-          document.getElementById("statusPill").classList.remove("active");
-          document.getElementById("statusText").textContent = "Error"; setThinking(null);
+          finishRun();
+          document.getElementById("statusText").textContent = "Error";
         }
       };
 
-      ws.onerror = () => {
-        appendLog("[ERROR] Connection lost");
-        document.getElementById("startBtn").disabled = false;
-        document.getElementById("statusPill").classList.remove("active");
-        document.getElementById("statusText").textContent = "Disconnected";
-        clearInterval(timerInterval); setThinking(null);
+      ws.onclose = () => {
+        if (!runFinished) {
+          finishRun();
+          appendLog("[ERROR] Connection to server lost");
+          document.getElementById("statusText").textContent = "Disconnected";
+          document.getElementById("consoleTag").textContent = "Disconnected";
+          STEPS.forEach(s => {
+            if (stepStates[s.id] === "waiting" || stepStates[s.id] === "running") {
+              stepStates[s.id] = "skipped"; updateStep(s.id, "skipped");
+            }
+          });
+        }
+        ws = null;
       };
+
+      ws.onerror = () => {};
     }
 
     initSteps();

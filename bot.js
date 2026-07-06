@@ -17,20 +17,28 @@ const TTS_AUDIO_PATH = path.resolve(__dirname, "novamind-tts.wav");
 
 function generateTTSAudio() {
   if (fs.existsSync(TTS_AUDIO_PATH)) return;
-  const platform = os.platform();
-  if (platform === "darwin") {
-    execSync(`say -o "${TTS_AUDIO_PATH}" --data-format=LEI16@48000 "${TTS_TEXT}"`);
-  } else if (platform === "win32") {
-    const psScript = `
+  const tmpPath = TTS_AUDIO_PATH + ".tmp";
+  try {
+    const platform = os.platform();
+    if (platform === "darwin") {
+      execSync(`say -o "${tmpPath}" --data-format=LEI16@48000 "${TTS_TEXT}"`);
+    } else if (platform === "win32") {
+      const psScript = `
 Add-Type -AssemblyName System.Speech
 $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
-$synth.SetOutputToWaveFile('${TTS_AUDIO_PATH.replace(/\\/g, "\\\\")}')
+$synth.SetOutputToWaveFile('${tmpPath.replace(/\\/g, "\\\\")}')
 $synth.Speak('${TTS_TEXT}')
 $synth.Dispose()
 `;
-    execSync(`powershell -Command "${psScript.replace(/"/g, '\\"')}"`, { shell: true });
-  } else {
-    execSync(`espeak "${TTS_TEXT}" --stdout > "${TTS_AUDIO_PATH}"`);
+      execSync(`powershell -Command "${psScript.replace(/"/g, '\\"')}"`, { shell: true });
+    } else {
+      execSync(`espeak "${TTS_TEXT}" --stdout > "${tmpPath}"`);
+    }
+    fs.renameSync(tmpPath, TTS_AUDIO_PATH);
+  } catch (err) {
+    try { fs.unlinkSync(tmpPath); } catch (_) {}
+    console.error("ERROR: TTS audio generation failed:", err.message);
+    process.exit(1);
   }
 }
 
@@ -69,16 +77,21 @@ async function login(page) {
   try { await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 10000 }); } catch (_) {}
   await new Promise((r) => setTimeout(r, 5000));
 
-  // Verify login actually succeeded
-  const loginFailed = await page.evaluate(() => {
-    const body = document.body.innerText;
-    if (body.includes("Invalid") || body.includes("incorrect") || body.includes("failed") || body.includes("wrong password")) return true;
-    const loginForm = document.querySelector("#username") || document.querySelector("#password");
-    if (loginForm && loginForm.offsetParent !== null) return true;
-    return false;
+  // Verify login actually succeeded by checking for a post-login element
+  const loginSuccess = await page.evaluate(() => {
+    const profileBtn = document.querySelector("#header-user-profile-btn-accessbility");
+    if (profileBtn && profileBtn.offsetParent !== null) return true;
+    // Fallback: check for any nav element that only appears after login
+    const els = [...document.querySelectorAll("*")];
+    const hasNav = els.some((e) => {
+      const t = e.textContent.trim();
+      return (t === "Home" || t === "Messages" || t === "Contacts") &&
+             e.offsetParent !== null && e.getBoundingClientRect().x < 200;
+    });
+    return hasNav;
   });
-  if (loginFailed) {
-    throw new Error("Login failed — invalid credentials or login page still visible");
+  if (!loginSuccess) {
+    throw new Error("Login failed — invalid credentials or session not established");
   }
   console.log("    Login complete.");
 
@@ -122,6 +135,7 @@ async function enableSoftphone(page) {
 
   if (!softphoneState.found) {
     console.log("    ERROR: Softphone toggle not found!");
+    console.log("--- Softphone step FAILED ---\n");
     return false;
   }
 
@@ -143,7 +157,10 @@ async function enableSoftphone(page) {
       return toggle?.classList.contains("toggle-on") ? "ON" : "OFF";
     });
     console.log("    Softphone after toggle:", newState);
-    if (newState !== "ON") return false;
+    if (newState !== "ON") {
+      console.log("--- Softphone step FAILED ---\n");
+      return false;
+    }
   }
 
   const greenTick = await page.evaluate(() => {
@@ -187,7 +204,17 @@ async function checkAlokOnlineStatus(page) {
   await new Promise((r) => setTimeout(r, 4000));
 
   console.log("    Searching for 'Alok UCA'...");
-  await page.mouse.click(546, 28);
+  const searchRect = await page.evaluate(() => {
+    const el = document.querySelector("#search-all");
+    if (el && el.offsetParent !== null) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
+    return null;
+  });
+  if (!searchRect) {
+    console.log("    ❌ Search field not found!");
+    console.log("--- Step 3 DONE ---\n");
+    return false;
+  }
+  await page.mouse.click(searchRect.x, searchRect.y);
   await new Promise((r) => setTimeout(r, 1000));
   await page.type("#search-all", "Alok UCA", { delay: 50 });
   await new Promise((r) => setTimeout(r, 5000));
@@ -258,7 +285,12 @@ async function messageAlokUCA(page) {
     if (el) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
     return null;
   });
-  if (msgRect) await page.mouse.click(msgRect.x, msgRect.y);
+  if (!msgRect) {
+    console.log("    ERROR: Messages nav not found!");
+    console.log("--- Step 4 FAILED ---\n");
+    return false;
+  }
+  await page.mouse.click(msgRect.x, msgRect.y);
   await new Promise((r) => setTimeout(r, 4000));
 
   const alokChatRect = await page.evaluate(() => {
@@ -267,7 +299,12 @@ async function messageAlokUCA(page) {
     if (el) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
     return null;
   });
-  if (alokChatRect) await page.mouse.click(alokChatRect.x, alokChatRect.y);
+  if (!alokChatRect) {
+    console.log("    ERROR: Alok UCA chat not found!");
+    console.log("--- Step 4 FAILED ---\n");
+    return false;
+  }
+  await page.mouse.click(alokChatRect.x, alokChatRect.y);
   await new Promise((r) => setTimeout(r, 3000));
 
   console.log("    Sending message...");
@@ -276,7 +313,12 @@ async function messageAlokUCA(page) {
     if (el) { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
     return null;
   });
-  if (inputRect) await page.mouse.click(inputRect.x, inputRect.y);
+  if (!inputRect) {
+    console.log("    ERROR: Text input not found!");
+    console.log("--- Step 4 FAILED ---\n");
+    return false;
+  }
+  await page.mouse.click(inputRect.x, inputRect.y);
   await new Promise((r) => setTimeout(r, 1000));
 
   const testMessage = "Test message from NovaMind AI Agent - " + new Date().toLocaleTimeString();
@@ -363,6 +405,7 @@ async function createStreamAndMessage(page) {
     await page.mouse.click(pencilBtn.x, pencilBtn.y);
   } else {
     console.log("    ERROR: Compose button not found!");
+    console.log("--- Step 5 FAILED ---\n");
     return false;
   }
   await new Promise((r) => setTimeout(r, 4000));
@@ -385,6 +428,7 @@ async function createStreamAndMessage(page) {
     await new Promise((r) => setTimeout(r, 1000));
   } else {
     console.log("    ERROR: Stream name input not found!");
+    console.log("--- Step 5 FAILED ---\n");
     return false;
   }
 
@@ -404,6 +448,7 @@ async function createStreamAndMessage(page) {
     await page.mouse.click(addBtn.x, addBtn.y);
   } else {
     console.log("    ERROR: Add Participants button not found!");
+    console.log("--- Step 5 FAILED ---\n");
     return false;
   }
   await new Promise((r) => setTimeout(r, 3000));
@@ -450,6 +495,7 @@ async function createStreamAndMessage(page) {
     }
   } else {
     console.log("    ERROR: Contact search not found!");
+    console.log("--- Step 5 FAILED ---\n");
     return false;
   }
   await new Promise((r) => setTimeout(r, 2000));
@@ -482,6 +528,7 @@ async function createStreamAndMessage(page) {
   } else {
     try { await clickDivButton(page, "Create"); } catch (_) {
       console.log("    ERROR: Create button not found!");
+      console.log("--- Step 5 FAILED ---\n");
       return false;
     }
   }
@@ -589,6 +636,7 @@ async function callAlokUCA(page) {
     await page.mouse.click(callBtn.x, callBtn.y);
   } else {
     console.log("    ERROR: Call button not found!");
+    console.log("--- Step 6 FAILED ---\n");
     return false;
   }
   await new Promise((r) => setTimeout(r, 2000));
@@ -596,6 +644,7 @@ async function callAlokUCA(page) {
   // Wait up to 25s for pickup
   console.log("    Waiting for pickup (max 25s)...");
   let pickedUp = false;
+  let callStarted = false;
   for (let i = 0; i < 25; i++) {
     await new Promise((r) => setTimeout(r, 1000));
     const sec = i + 1;
@@ -607,13 +656,16 @@ async function callAlokUCA(page) {
         isRinging: body.includes("Ringing"),
         isConnected: body.includes("Call duration") || body.includes("Call connected"),
         isDeclined: body.includes("Declined") || body.includes("Rejected") || body.includes("Busy") || body.includes("User busy"),
-        callEnded: body.includes("Call ended") || (!incallDiv && !body.includes("Dialing...")),
+        callEnded: body.includes("Call ended"),
+        hasIncallDiv: !!incallDiv,
       };
     });
 
+    if (state.isDialing || state.isRinging || state.hasIncallDiv) callStarted = true;
+
     if (state.isDeclined) { console.log(`    [${sec}s] DECLINED`); break; }
     if (state.isConnected) { console.log(`    [${sec}s] CONNECTED`); pickedUp = true; break; }
-    if (state.callEnded) { console.log(`    [${sec}s] Call ended`); break; }
+    if (callStarted && state.callEnded) { console.log(`    [${sec}s] Call ended`); break; }
     if (state.isRinging) { console.log(`    [${sec}s] Ringing...`); }
     else if (state.isDialing) { console.log(`    [${sec}s] Dialing...`); }
   }
@@ -711,7 +763,8 @@ async function callAlokUCA(page) {
   await page.setBypassCSP(true);
 
   const context = browser.defaultBrowserContext();
-  await context.overridePermissions(CONFIG.url, ["microphone"]);
+  const origin = new URL(CONFIG.url).origin;
+  await context.overridePermissions(origin, ["microphone"]);
 
   // Hook RTCPeerConnection for TTS audio injection during calls
   await page.evaluateOnNewDocument(() => {
@@ -748,7 +801,7 @@ async function callAlokUCA(page) {
     process.exit(softphoneOk && msgOk && streamOk && callOk ? 0 : 1);
   } catch (err) {
     console.error("Error:", err.message);
-    await browser.close();
+    try { await browser.close(); } catch (_) {}
     process.exit(1);
   }
 })();
