@@ -68,6 +68,18 @@ async function login(page) {
   await new Promise((r) => setTimeout(r, 5000));
   try { await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 10000 }); } catch (_) {}
   await new Promise((r) => setTimeout(r, 5000));
+
+  // Verify login actually succeeded
+  const loginFailed = await page.evaluate(() => {
+    const body = document.body.innerText;
+    if (body.includes("Invalid") || body.includes("incorrect") || body.includes("failed") || body.includes("wrong password")) return true;
+    const loginForm = document.querySelector("#username") || document.querySelector("#password");
+    if (loginForm && loginForm.offsetParent !== null) return true;
+    return false;
+  });
+  if (loginFailed) {
+    throw new Error("Login failed — invalid credentials or login page still visible");
+  }
   console.log("    Login complete.");
 
   // Dismiss onboarding popup
